@@ -6,8 +6,12 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "concurrently \"npm --workspace apps/api run dev\" \"npm --workspace apps/web run dev\"",
     "dev:web": "npm --workspace apps/web run dev",
     "dev:api": "npm --workspace apps/api run dev",
     "build": "npm --workspace apps/web run build && npm --workspace apps/api run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
   }
 }
