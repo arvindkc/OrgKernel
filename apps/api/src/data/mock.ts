@@ -38,8 +38,14 @@ export const hierarchies = [
 export const hierarchyTrees: Record<string, { nodeId: string; label: string; children: any[] }> = {
   "H-MGR": {
     nodeId: "N1",
-    label: "Maya Chen",
-    children: [{ nodeId: "N2", label: "Luis Ortega", children: [] }]
+    label: "Avery Patel (CEO)",
+    children: [
+      {
+        nodeId: "N2",
+        label: "Jordan Kim (Director, Platform Engineering)",
+        children: [{ nodeId: "N3", label: "Engineering Manager", children: [] }]
+      }
+    ]
   },
   "H-FUNC": {
     nodeId: "N3",

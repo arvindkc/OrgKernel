@@ -18,6 +18,44 @@ import {
   penetrationBy
 } from "./data/mock";
 
+type TreeNode = {
+  nodeId: string;
+  label: string;
+  children: TreeNode[];
+};
+
+function buildManagerTreeFromEmployees(
+  rows: { employeeId: string; displayName: string; managerEmployeeId: string | null }[]
+): TreeNode | null {
+  if (rows.length === 0) return null;
+
+  const byManager = new Map<string | null, typeof rows>();
+  rows.forEach((row) => {
+    const key = row.managerEmployeeId;
+    const current = byManager.get(key) || [];
+    current.push(row);
+    byManager.set(key, current);
+  });
+
+  const roots = byManager.get(null) || [];
+  if (roots.length === 0) return null;
+
+  const toNode = (employee: (typeof rows)[number]): TreeNode => {
+    const children = (byManager.get(employee.employeeId) || []).sort((a, b) =>
+      a.displayName.localeCompare(b.displayName)
+    );
+
+    return {
+      nodeId: employee.employeeId,
+      label: employee.displayName,
+      children: children.map(toNode)
+    };
+  };
+
+  const root = roots.sort((a, b) => a.displayName.localeCompare(b.displayName))[0];
+  return toNode(root);
+}
+
 const app = Fastify({ logger: true });
 
 await app.register(cors, {
@@ -145,10 +183,38 @@ app.get("/v1/employees/:employeeId", async (req, reply) => {
   return employee;
 });
 
-app.get("/v1/hierarchies", async () => ({ items: hierarchies }));
+app.get("/v1/hierarchies", async () => {
+  if (db) {
+    return {
+      items: [
+        { hierarchyId: "H-MGR", name: "Manager Hierarchy", type: "manager" },
+        { hierarchyId: "H-FUNC", name: "Functional Hierarchy", type: "functional" },
+        { hierarchyId: "H-PROD", name: "Product Hierarchy", type: "project" },
+        { hierarchyId: "H-AGENT", name: "Agent Hierarchy", type: "agent" }
+      ]
+    };
+  }
+  return { items: hierarchies };
+});
 
 app.get("/v1/hierarchies/:hierarchyId/tree", async (req, reply) => {
   const params = z.object({ hierarchyId: z.string() }).parse((req as { params: unknown }).params);
+
+  if (db && params.hierarchyId === "H-MGR") {
+    const rows = await db
+      .select({
+        employeeId: employeesTable.employeeId,
+        displayName: employeesTable.displayName,
+        managerEmployeeId: employeesTable.managerEmployeeId
+      })
+      .from(employeesTable)
+      .where(eq(employeesTable.tenantId, "demo"));
+
+    const root = buildManagerTreeFromEmployees(rows);
+    if (!root) return reply.code(404).send({ message: "Manager hierarchy not found" });
+    return { hierarchyId: params.hierarchyId, root };
+  }
+
   const root = hierarchyTrees[params.hierarchyId];
   if (!root) return reply.code(404).send({ message: "Hierarchy not found" });
   return { hierarchyId: params.hierarchyId, root };

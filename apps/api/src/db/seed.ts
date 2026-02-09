@@ -299,18 +299,19 @@ function buildEmployees(): SeedEmployee[] {
     throw new Error("Unable to generate unique employee names");
   };
 
-  const vpId = nextId();
-  const vpName = "Avery Patel";
+  const ceoId = nextId();
+  const ceoName = "Avery Patel";
+  usedNames.add(ceoName);
   people.push({
     tenantId,
-    employeeId: vpId,
-    displayName: vpName,
-    workEmail: buildEmail(vpName, vpId),
-    jobTitle: "VP Engineering",
+    employeeId: ceoId,
+    displayName: ceoName,
+    workEmail: buildEmail(ceoName, ceoId),
+    jobTitle: "Chief Executive Officer",
     roleFamily: "Leadership",
     managerEmployeeId: null,
     orgLevel: 1,
-    department: "Engineering",
+    department: "Executive",
     location: "San Francisco"
   });
 
@@ -321,6 +322,7 @@ function buildEmployees(): SeedEmployee[] {
   ].map((director, idx) => {
     const employeeId = nextId();
     const displayName = ["Jordan Kim", "Taylor Singh", "Morgan Chen"][idx];
+    usedNames.add(displayName);
     people.push({
       tenantId,
       employeeId,
@@ -328,7 +330,7 @@ function buildEmployees(): SeedEmployee[] {
       workEmail: buildEmail(displayName, employeeId),
       jobTitle: director.title,
       roleFamily: "Leadership",
-      managerEmployeeId: vpId,
+      managerEmployeeId: ceoId,
       orgLevel: 2,
       department: director.department,
       location: pickLocation(idx + 1)
@@ -389,6 +391,39 @@ function buildEmployees(): SeedEmployee[] {
   });
 
   return people;
+}
+
+function assertHierarchyChainsToCeo(people: SeedEmployee[]) {
+  const byId = new Map(people.map((p) => [p.employeeId, p]));
+  const ceos = people.filter((p) => p.managerEmployeeId === null);
+  if (ceos.length !== 1) {
+    throw new Error(`Expected exactly one CEO/root, found ${ceos.length}`);
+  }
+  const ceoId = ceos[0].employeeId;
+
+  for (const person of people) {
+    if (person.employeeId === ceoId) continue;
+
+    const seen = new Set<string>([person.employeeId]);
+    let cursor = person;
+    let hops = 0;
+    while (cursor.managerEmployeeId !== null && hops < 20) {
+      const manager = byId.get(cursor.managerEmployeeId);
+      if (!manager) {
+        throw new Error(`Missing manager ${cursor.managerEmployeeId} for ${cursor.employeeId}`);
+      }
+      if (seen.has(manager.employeeId)) {
+        throw new Error(`Cycle detected in hierarchy for ${person.employeeId}`);
+      }
+      seen.add(manager.employeeId);
+      cursor = manager;
+      hops += 1;
+    }
+
+    if (cursor.employeeId !== ceoId) {
+      throw new Error(`Hierarchy chain for ${person.employeeId} does not terminate at CEO`);
+    }
+  }
 }
 
 function buildAgents() {
@@ -457,6 +492,7 @@ async function run() {
   const people = buildEmployees();
   const companyAgents = buildAgents();
   const associations = buildAssociations(people);
+  assertHierarchyChainsToCeo(people);
 
   await db.delete(employeeAgentAssociations).where(eq(employeeAgentAssociations.tenantId, tenantId));
   await db.delete(agents).where(eq(agents.tenantId, tenantId));
@@ -474,7 +510,7 @@ async function run() {
   console.log(`Seeded ${people.length} employees`);
   console.log(`Seeded ${companyAgents.length} agents`);
   console.log(`Seeded ${associations.length} employee-agent associations`);
-  console.log("Org shape: 1 VP -> 3 Directors -> 12 Managers -> 84 ICs");
+  console.log("Org shape: 1 CEO -> 3 Directors -> 12 Managers -> 84 ICs");
   console.log(`Average manager span (L3): ${(84 / 12).toFixed(1)}:1`);
   console.log("Role family distribution:", byRole);
 
