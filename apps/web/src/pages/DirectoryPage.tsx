@@ -27,6 +27,7 @@ export function DirectoryPage() {
             <p>{employee.jobTitle}</p>
             <p className="muted">{employee.department} · {employee.location}</p>
             <p className="muted">{employee.workEmail}</p>
+            <p className="badge">Agents used: {employee.agentCount}</p>
             <Link to={`/people/${employee.employeeId}`}>View profile</Link>
           </article>
         ))}

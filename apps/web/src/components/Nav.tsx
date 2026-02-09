@@ -2,6 +2,7 @@ import { NavLink } from "react-router-dom";
 
 const links = [
   { to: "/directory", label: "Directory" },
+  { to: "/agents", label: "Agent Directory" },
   { to: "/hierarchies", label: "Hierarchies" },
   { to: "/analytics/agents", label: "Agent Analytics" }
 ];

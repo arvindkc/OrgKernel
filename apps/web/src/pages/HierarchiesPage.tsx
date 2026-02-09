@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getHierarchyTree, listHierarchies, type Hierarchy, type TreeNode } from "../api";
 import { Tree } from "../components/Tree";
 
@@ -19,22 +19,36 @@ export function HierarchiesPage() {
     getHierarchyTree(selectedId).then((res) => setTree(res.root));
   }, [selectedId]);
 
+  const selectedHierarchy = useMemo(
+    () => hierarchies.find((item) => item.hierarchyId === selectedId),
+    [hierarchies, selectedId]
+  );
+
   return (
     <section>
       <h1>Hierarchy Explorer</h1>
-      <p className="muted">Switch between manager, functional, and project hierarchies.</p>
-      <select
-        className="input"
-        value={selectedId}
-        onChange={(e) => setSelectedId(e.target.value)}
-      >
-        {hierarchies.map((h) => (
-          <option value={h.hierarchyId} key={h.hierarchyId}>
-            {h.name} ({h.type})
-          </option>
-        ))}
-      </select>
-      <div className="card hierarchy-card">{tree ? <Tree node={tree} /> : "Loading hierarchy..."}</div>
+      <p className="muted">Select a hierarchy on the left to open its tree on the right.</p>
+
+      <div className="hierarchy-layout">
+        <aside className="card hierarchy-list-panel">
+          {hierarchies.map((h) => (
+            <button
+              key={h.hierarchyId}
+              type="button"
+              className={h.hierarchyId === selectedId ? "hierarchy-item active" : "hierarchy-item"}
+              onClick={() => setSelectedId(h.hierarchyId)}
+            >
+              <strong>{h.name}</strong>
+              <span className="muted">{h.type}</span>
+            </button>
+          ))}
+        </aside>
+
+        <div className="card hierarchy-tree-panel">
+          <h2>{selectedHierarchy ? selectedHierarchy.name : "Hierarchy"}</h2>
+          {tree ? <Tree node={tree} /> : "Loading hierarchy..."}
+        </div>
+      </div>
     </section>
   );
 }

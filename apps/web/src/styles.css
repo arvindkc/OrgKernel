@@ -90,6 +90,16 @@ body {
   padding: 0.9rem;
 }
 
+.badge {
+  display: inline-block;
+  margin: 0.4rem 0 0.5rem;
+  padding: 0.22rem 0.5rem;
+  border-radius: 999px;
+  background: #eef3ff;
+  color: #2b3a5a;
+  font-size: 0.86rem;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -122,10 +132,47 @@ body {
   margin-top: 0.8rem;
 }
 
+.hierarchy-layout {
+  margin-top: 0.8rem;
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+}
+
+.hierarchy-list-panel {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.hierarchy-item {
+  border: 1px solid #d8e0ef;
+  background: #f8fbff;
+  border-radius: 10px;
+  padding: 0.65rem;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.hierarchy-item.active {
+  border-color: #111827;
+  background: #eff6ff;
+}
+
+.hierarchy-tree-panel {
+  min-height: 320px;
+}
+
 @media (max-width: 700px) {
   .topbar {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.6rem;
+  }
+
+  .hierarchy-layout {
+    grid-template-columns: 1fr;
   }
 }

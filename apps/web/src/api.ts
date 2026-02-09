@@ -5,12 +5,20 @@ export type Employee = {
   jobTitle: string;
   department: string;
   location: string;
+  agentCount: number;
 };
 
 export type Hierarchy = {
   hierarchyId: string;
   name: string;
   type: string;
+};
+
+export type Agent = {
+  agentId: string;
+  name: string;
+  category: string;
+  employeeCount: number;
 };
 
 export type TreeNode = {
@@ -48,6 +56,10 @@ export function listEmployeeAgents(employeeId: string) {
   return getJson<{ items: { agentId: string; name: string; associationType: string }[] }>(
     `/v1/employees/${employeeId}/agents`
   );
+}
+
+export function listAgents() {
+  return getJson<{ items: Agent[] }>("/v1/agents");
 }
 
 export function getPenetration(by: string) {

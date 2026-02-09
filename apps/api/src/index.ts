@@ -1,9 +1,13 @@
 import cors from "@fastify/cors";
-import { and, eq, ilike, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import Fastify from "fastify";
 import { z } from "zod";
 import { db } from "./db/client";
-import { employees as employeesTable } from "./db/schema";
+import {
+  agents as agentsTable,
+  employeeAgentAssociations as employeeAgentAssociationsTable,
+  employees as employeesTable
+} from "./db/schema";
 import {
   adoptionTrend,
   agents,
@@ -61,7 +65,32 @@ app.get("/v1/employees", async (req) => {
           .from(employeesTable)
           .where(eq(employeesTable.tenantId, "demo"));
 
-    return { items: rows };
+    const employeeIds = rows.map((row) => row.employeeId);
+    let counts: { employeeId: string; count: number }[] = [];
+    if (employeeIds.length > 0) {
+      counts = await db
+        .select({
+          employeeId: employeeAgentAssociationsTable.employeeId,
+          count: sql<number>`count(*)::int`
+        })
+        .from(employeeAgentAssociationsTable)
+        .where(
+          and(
+            eq(employeeAgentAssociationsTable.tenantId, "demo"),
+            inArray(employeeAgentAssociationsTable.employeeId, employeeIds)
+          )
+        )
+        .groupBy(employeeAgentAssociationsTable.employeeId);
+    }
+
+    const countsMap = new Map(counts.map((row) => [row.employeeId, row.count]));
+
+    return {
+      items: rows.map((row) => ({
+        ...row,
+        agentCount: countsMap.get(row.employeeId) || 0
+      }))
+    };
   }
 
   if (!query.search) return { items: employees };
@@ -92,7 +121,23 @@ app.get("/v1/employees/:employeeId", async (req, reply) => {
       .limit(1);
 
     if (!rows[0]) return reply.code(404).send({ message: "Employee not found" });
-    return rows[0];
+
+    const countRows = await db
+      .select({
+        count: sql<number>`count(*)::int`
+      })
+      .from(employeeAgentAssociationsTable)
+      .where(
+        and(
+          eq(employeeAgentAssociationsTable.tenantId, "demo"),
+          eq(employeeAgentAssociationsTable.employeeId, params.employeeId)
+        )
+      );
+
+    return {
+      ...rows[0],
+      agentCount: countRows[0]?.count || 0
+    };
   }
 
   const employee = employees.find((item) => item.employeeId === params.employeeId);
@@ -109,10 +154,73 @@ app.get("/v1/hierarchies/:hierarchyId/tree", async (req, reply) => {
   return { hierarchyId: params.hierarchyId, root };
 });
 
-app.get("/v1/agents", async () => ({ items: agents }));
+app.get("/v1/agents", async () => {
+  if (db) {
+    const rows = await db
+      .select({
+        agentId: agentsTable.agentId,
+        name: agentsTable.name,
+        category: agentsTable.category
+      })
+      .from(agentsTable)
+      .where(eq(agentsTable.tenantId, "demo"));
+
+    const agentIds = rows.map((row) => row.agentId);
+    let counts: { agentId: string; count: number }[] = [];
+    if (agentIds.length > 0) {
+      counts = await db
+        .select({
+          agentId: employeeAgentAssociationsTable.agentId,
+          count: sql<number>`count(*)::int`
+        })
+        .from(employeeAgentAssociationsTable)
+        .where(
+          and(
+            eq(employeeAgentAssociationsTable.tenantId, "demo"),
+            inArray(employeeAgentAssociationsTable.agentId, agentIds)
+          )
+        )
+        .groupBy(employeeAgentAssociationsTable.agentId);
+    }
+
+    const countsMap = new Map(counts.map((row) => [row.agentId, row.count]));
+    return {
+      items: rows.map((row) => ({
+        ...row,
+        employeeCount: countsMap.get(row.agentId) || 0
+      }))
+    };
+  }
+
+  return { items: agents };
+});
 
 app.get("/v1/employees/:employeeId/agents", async (req) => {
   const params = z.object({ employeeId: z.string() }).parse((req as { params: unknown }).params);
+  if (db) {
+    const rows = await db
+      .select({
+        agentId: agentsTable.agentId,
+        name: agentsTable.name,
+        associationType: employeeAgentAssociationsTable.associationType
+      })
+      .from(employeeAgentAssociationsTable)
+      .innerJoin(
+        agentsTable,
+        and(
+          eq(agentsTable.tenantId, employeeAgentAssociationsTable.tenantId),
+          eq(agentsTable.agentId, employeeAgentAssociationsTable.agentId)
+        )
+      )
+      .where(
+        and(
+          eq(employeeAgentAssociationsTable.tenantId, "demo"),
+          eq(employeeAgentAssociationsTable.employeeId, params.employeeId)
+        )
+      );
+
+    return { items: rows };
+  }
   return { items: employeeAgents[params.employeeId] || [] };
 });
 
