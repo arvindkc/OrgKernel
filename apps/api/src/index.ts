@@ -24,8 +24,16 @@ type TreeNode = {
   children: TreeNode[];
 };
 
+type EmployeeHierarchyRow = {
+  employeeId: string;
+  displayName: string;
+  managerEmployeeId: string | null;
+  department: string;
+  roleFamily: string;
+};
+
 function buildManagerTreeFromEmployees(
-  rows: { employeeId: string; displayName: string; managerEmployeeId: string | null }[]
+  rows: EmployeeHierarchyRow[]
 ): TreeNode | null {
   if (rows.length === 0) return null;
 
@@ -54,6 +62,136 @@ function buildManagerTreeFromEmployees(
 
   const root = roots.sort((a, b) => a.displayName.localeCompare(b.displayName))[0];
   return toNode(root);
+}
+
+function buildFunctionalTreeFromEmployees(rows: EmployeeHierarchyRow[]): TreeNode | null {
+  if (rows.length === 0) return null;
+
+  const byDepartment = new Map<string, EmployeeHierarchyRow[]>();
+  rows.forEach((row) => {
+    const current = byDepartment.get(row.department) || [];
+    current.push(row);
+    byDepartment.set(row.department, current);
+  });
+
+  const departmentNodes = Array.from(byDepartment.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([department, employeesInDepartment]) => ({
+      nodeId: `DEPT-${department}`,
+      label: `${department} (${employeesInDepartment.length})`,
+      children: employeesInDepartment
+        .sort((a, b) => a.displayName.localeCompare(b.displayName))
+        .map((person) => ({
+          nodeId: person.employeeId,
+          label: `${person.displayName} · ${person.roleFamily}`,
+          children: []
+        }))
+    }));
+
+  return {
+    nodeId: "FUNC-ROOT",
+    label: "Organization Functions",
+    children: departmentNodes
+  };
+}
+
+function buildProductTreeFromEmployees(rows: EmployeeHierarchyRow[]): TreeNode | null {
+  if (rows.length === 0) return null;
+
+  const groups: Record<string, { label: string; departments: string[] }> = {
+    platform: { label: "Platform Stream", departments: ["Platform Engineering"] },
+    product: { label: "Core Product Stream", departments: ["Product Engineering"] },
+    data: { label: "AI & Insights Stream", departments: ["Data & AI"] }
+  };
+
+  const streamNodes: TreeNode[] = Object.entries(groups).map(([key, config]) => {
+    const members = rows.filter((row) => config.departments.includes(row.department));
+    const managers = members.filter((m) => m.roleFamily === "Management" || m.roleFamily === "Leadership");
+    const contributors = members.filter((m) => m.roleFamily !== "Management" && m.roleFamily !== "Leadership");
+
+    return {
+      nodeId: `STREAM-${key}`,
+      label: `${config.label} (${members.length})`,
+      children: [
+        {
+          nodeId: `STREAM-${key}-MANAGERS`,
+          label: `Leadership & Managers (${managers.length})`,
+          children: managers
+            .sort((a, b) => a.displayName.localeCompare(b.displayName))
+            .map((person) => ({
+              nodeId: person.employeeId,
+              label: `${person.displayName} · ${person.department}`,
+              children: []
+            }))
+        },
+        {
+          nodeId: `STREAM-${key}-IC`,
+          label: `Contributors (${contributors.length})`,
+          children: contributors
+            .sort((a, b) => a.displayName.localeCompare(b.displayName))
+            .map((person) => ({
+              nodeId: person.employeeId,
+              label: `${person.displayName} · ${person.roleFamily}`,
+              children: []
+            }))
+        }
+      ]
+    };
+  });
+
+  return {
+    nodeId: "PROD-ROOT",
+    label: "Product Delivery Organization",
+    children: streamNodes
+  };
+}
+
+function buildAgentTreeFromRows(
+  agentRows: { agentId: string; name: string; category: string }[],
+  usageRows: { agentId: string; employeeName: string }[]
+): TreeNode | null {
+  if (agentRows.length === 0) return null;
+
+  const employeesByAgent = new Map<string, string[]>();
+  usageRows.forEach((row) => {
+    const current = employeesByAgent.get(row.agentId) || [];
+    current.push(row.employeeName);
+    employeesByAgent.set(row.agentId, current);
+  });
+
+  const byCategory = new Map<string, { agentId: string; name: string }[]>();
+  agentRows.forEach((agent) => {
+    const current = byCategory.get(agent.category) || [];
+    current.push({ agentId: agent.agentId, name: agent.name });
+    byCategory.set(agent.category, current);
+  });
+
+  const categoryNodes = Array.from(byCategory.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([category, agentsInCategory]) => ({
+      nodeId: `AGCAT-${category}`,
+      label: `${category}`,
+      children: agentsInCategory
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((agent) => {
+          const employees = (employeesByAgent.get(agent.agentId) || []).sort((a, b) => a.localeCompare(b));
+          return {
+            nodeId: agent.agentId,
+            label: `${agent.name} (${employees.length})`,
+            children: employees.map((employeeName, index) => ({
+              nodeId: `${agent.agentId}-EMP-${index}`,
+              label: employeeName,
+              children: []
+            }))
+          };
+        })
+    }));
+
+  return {
+    nodeId: "AGENT-ROOT",
+    label: "Agent Ecosystem",
+    children: categoryNodes
+  };
 }
 
 const app = Fastify({ logger: true });
@@ -200,19 +338,65 @@ app.get("/v1/hierarchies", async () => {
 app.get("/v1/hierarchies/:hierarchyId/tree", async (req, reply) => {
   const params = z.object({ hierarchyId: z.string() }).parse((req as { params: unknown }).params);
 
-  if (db && params.hierarchyId === "H-MGR") {
+  if (db) {
     const rows = await db
       .select({
         employeeId: employeesTable.employeeId,
         displayName: employeesTable.displayName,
-        managerEmployeeId: employeesTable.managerEmployeeId
+        managerEmployeeId: employeesTable.managerEmployeeId,
+        department: employeesTable.department,
+        roleFamily: employeesTable.roleFamily
       })
       .from(employeesTable)
       .where(eq(employeesTable.tenantId, "demo"));
 
-    const root = buildManagerTreeFromEmployees(rows);
-    if (!root) return reply.code(404).send({ message: "Manager hierarchy not found" });
-    return { hierarchyId: params.hierarchyId, root };
+    if (params.hierarchyId === "H-MGR") {
+      const root = buildManagerTreeFromEmployees(rows);
+      if (!root) return reply.code(404).send({ message: "Manager hierarchy not found" });
+      return { hierarchyId: params.hierarchyId, root };
+    }
+
+    if (params.hierarchyId === "H-FUNC") {
+      const root = buildFunctionalTreeFromEmployees(rows);
+      if (!root) return reply.code(404).send({ message: "Functional hierarchy not found" });
+      return { hierarchyId: params.hierarchyId, root };
+    }
+
+    if (params.hierarchyId === "H-PROD") {
+      const root = buildProductTreeFromEmployees(rows);
+      if (!root) return reply.code(404).send({ message: "Product hierarchy not found" });
+      return { hierarchyId: params.hierarchyId, root };
+    }
+
+    if (params.hierarchyId === "H-AGENT") {
+      const agentRows = await db
+        .select({
+          agentId: agentsTable.agentId,
+          name: agentsTable.name,
+          category: agentsTable.category
+        })
+        .from(agentsTable)
+        .where(eq(agentsTable.tenantId, "demo"));
+
+      const usageRows = await db
+        .select({
+          agentId: employeeAgentAssociationsTable.agentId,
+          employeeName: employeesTable.displayName
+        })
+        .from(employeeAgentAssociationsTable)
+        .innerJoin(
+          employeesTable,
+          and(
+            eq(employeesTable.tenantId, employeeAgentAssociationsTable.tenantId),
+            eq(employeesTable.employeeId, employeeAgentAssociationsTable.employeeId)
+          )
+        )
+        .where(eq(employeeAgentAssociationsTable.tenantId, "demo"));
+
+      const root = buildAgentTreeFromRows(agentRows, usageRows);
+      if (!root) return reply.code(404).send({ message: "Agent hierarchy not found" });
+      return { hierarchyId: params.hierarchyId, root };
+    }
   }
 
   const root = hierarchyTrees[params.hierarchyId];
