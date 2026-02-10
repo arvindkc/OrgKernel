@@ -476,6 +476,7 @@ p {
 .hierarchy-item {
   border: 2px solid var(--color-border-strong);
   background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
   border-radius: 12px;
   padding: var(--spacing-md);
   text-align: left;
@@ -486,6 +487,14 @@ p {
   box-shadow: var(--shadow-sm);
   position: relative;
   overflow: hidden;
+}
+
+.hierarchy-item strong {
+  color: var(--color-text-primary);
+}
+
+.hierarchy-item .muted {
+  color: var(--color-text-secondary);
 }
 
 .hierarchy-item::before {
@@ -532,11 +541,40 @@ p {
   margin-bottom: var(--spacing-lg);
 }
 
+.treemap-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-md);
+  flex-wrap: wrap;
+}
+
+.btn-secondary {
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--color-accent-lime);
+}
+
+.btn-secondary:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .legend-gradient {
   width: 200px;
   height: 12px;
   border-radius: 6px;
-  background: linear-gradient(to right, var(--color-accent-coral), var(--color-accent-lime));
+  background: linear-gradient(to right, #ef4444, #3b82f6);
   border: 2px solid var(--color-border);
   box-shadow: var(--shadow-sm);
 }

@@ -1,102 +1,194 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TreeNode } from "../api";
 
-type RectNode = {
-  node: TreeNode;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  depth: number;
+type TreemapPoint = {
+  id: string;
+  label: string;
+  parent: string;
+  value: number;
+  usage: number;
+  people: number;
 };
 
-function usageColor(usage: number, depth: number) {
-  const clamped = Math.max(0, Math.min(1, usage));
-  // Low usage: coral (#f87171 = rgb(248, 113, 113))
-  // High usage: lime (#84cc16 = rgb(132, 204, 22))
-  const low = { r: 248, g: 113, b: 113 };
-  const high = { r: 132, g: 204, b: 22 };
-  const r = Math.round(low.r + (high.r - low.r) * clamped);
-  const g = Math.round(low.g + (high.g - low.g) * clamped);
-  const b = Math.round(low.b + (high.b - low.b) * clamped);
-  const alpha = Math.max(0.35, 0.85 - depth * 0.06);
-  return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+type PlotlyContainer = HTMLDivElement & {
+  on?: (eventName: string, callback: (event: { points?: Array<{ id?: string }> }) => void) => void;
+  removeAllListeners?: (eventName?: string) => void;
+};
+
+type ResolvedNode = {
+  node: TreeNode;
+  effectiveUsage: number;
+  effectiveValue: number;
+};
+
+function clamp01(value: number) {
+  return Math.max(0, Math.min(1, value));
 }
 
-function layoutTreemap(node: TreeNode, x: number, y: number, width: number, height: number, depth = 0): RectNode[] {
-  const rects: RectNode[] = [{ node, x, y, width, height, depth }];
-  if (!node.children?.length) return rects;
+function resolveNode(node: TreeNode): ResolvedNode {
+  if (!node.children?.length) {
+    return {
+      node,
+      effectiveUsage: clamp01(node.usagePct ?? 0),
+      effectiveValue: Math.max(1, node.value ?? 1)
+    };
+  }
 
-  const padding = 3;
-  const innerX = x + padding;
-  const innerY = y + 28;
-  const innerWidth = Math.max(0, width - padding * 2);
-  const innerHeight = Math.max(0, height - 30 - padding);
-  if (innerWidth < 20 || innerHeight < 20) return rects;
+  const resolvedChildren = node.children.map(resolveNode);
+  const childrenValue = resolvedChildren.reduce((sum, child) => sum + child.effectiveValue, 0);
+  const weightedUsage =
+    childrenValue > 0
+      ? resolvedChildren.reduce((sum, child) => sum + child.effectiveUsage * child.effectiveValue, 0) / childrenValue
+      : 0;
 
-  const total = node.children.reduce((sum, child) => sum + (child.value || 1), 0) || 1;
-  let cursor = 0;
-  const verticalSplit = depth % 2 === 0;
+  return {
+    node,
+    effectiveUsage: clamp01(node.usagePct ?? weightedUsage),
+    effectiveValue: Math.max(childrenValue, node.value ?? childrenValue, 1)
+  };
+}
 
-  node.children.forEach((child, index) => {
-    const ratio = (child.value || 1) / total;
-    if (verticalSplit) {
-      const childWidth = index === node.children.length - 1 ? innerWidth - cursor : Math.max(1, Math.round(innerWidth * ratio));
-      rects.push(...layoutTreemap(child, innerX + cursor, innerY, childWidth, innerHeight, depth + 1));
-      cursor += childWidth;
-    } else {
-      const childHeight = index === node.children.length - 1 ? innerHeight - cursor : Math.max(1, Math.round(innerHeight * ratio));
-      rects.push(...layoutTreemap(child, innerX, innerY + cursor, innerWidth, childHeight, depth + 1));
-      cursor += childHeight;
-    }
-  });
+function buildTreemapData(root: TreeNode) {
+  const points: TreemapPoint[] = [];
+  const drillTargets = new Map<string, TreeNode>();
 
-  return rects;
+  const walk = (node: TreeNode, parentId: string, ancestryKey: string) => {
+    const resolved = resolveNode(node);
+    const id = ancestryKey ? `${ancestryKey}/${node.nodeId}` : node.nodeId;
+
+    points.push({
+      id,
+      label: node.label,
+      parent: parentId,
+      value: resolved.effectiveValue,
+      usage: resolved.effectiveUsage,
+      people: Math.max(1, node.value ?? resolved.effectiveValue)
+    });
+
+    node.children.forEach((child) => {
+      const childId = `${id}/${child.nodeId}`;
+      if (child.children.length > 0) {
+        drillTargets.set(childId, child);
+      }
+      walk(child, id, id);
+    });
+  };
+
+  walk(root, "", "");
+
+  return { points, drillTargets };
 }
 
 export function ManagerTreemap({ root }: { root: TreeNode }) {
-  const viewWidth = 1200;
-  const viewHeight = 700;
-  const rects = layoutTreemap(root, 0, 0, viewWidth, viewHeight);
+  const containerRef = useRef<PlotlyContainer | null>(null);
+  const [drillStack, setDrillStack] = useState<TreeNode[]>([root]);
+
+  useEffect(() => {
+    setDrillStack([root]);
+  }, [root]);
+
+  const currentRoot = drillStack[drillStack.length - 1] ?? root;
+  const canDrillUp = drillStack.length > 1;
+
+  const crumbText = useMemo(() => drillStack.map((node) => node.label).join(" / "), [drillStack]);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const render = async () => {
+      if (!containerRef.current) return;
+      const { default: Plotly } = await import("plotly.js-dist-min");
+      if (isCancelled || !containerRef.current) return;
+
+      const { points, drillTargets } = buildTreemapData(currentRoot);
+
+      const data = [
+        {
+          type: "treemap",
+          ids: points.map((point) => point.id),
+          labels: points.map((point) => point.label),
+          parents: points.map((point) => point.parent),
+          values: points.map((point) => point.value),
+          branchvalues: "total",
+          marker: {
+            colors: points.map((point) => point.usage),
+            colorscale: [
+              [0, "#ef4444"],
+              [1, "#3b82f6"]
+            ],
+            cmin: 0,
+            cmax: 1,
+            showscale: true,
+            colorbar: {
+              title: { text: "AI adoption" },
+              tickformat: ".0%",
+              tickcolor: "#94a3b8",
+              tickfont: { color: "#94a3b8" }
+            }
+          },
+          hovertemplate: "%{label}<br>%{color:.0%} AI adoption<br>%{value:.0f} people<extra></extra>",
+          pathbar: { visible: true },
+          tiling: { pad: 4 },
+          textinfo: "label"
+        }
+      ];
+
+      const layout = {
+        margin: { t: 10, r: 20, b: 10, l: 10 },
+        paper_bgcolor: "rgba(0,0,0,0)",
+        plot_bgcolor: "rgba(0,0,0,0)",
+        font: { color: "#e2e8f0", family: "Manrope, sans-serif" }
+      };
+
+      const config = {
+        displayModeBar: false,
+        responsive: true
+      };
+
+      await Plotly.react(containerRef.current, data, layout, config);
+
+      containerRef.current.removeAllListeners?.("plotly_click");
+      containerRef.current.on?.("plotly_click", (event: { points?: Array<{ id?: string }> }) => {
+        const pointId = event.points?.[0]?.id;
+        if (!pointId) return;
+        const nextRoot = drillTargets.get(pointId);
+        if (!nextRoot) return;
+        setDrillStack((prev) => [...prev, nextRoot]);
+      });
+    };
+
+    void render();
+
+    return () => {
+      isCancelled = true;
+      if (containerRef.current) {
+        containerRef.current.removeAllListeners?.("plotly_click");
+      }
+    };
+  }, [currentRoot]);
 
   return (
     <div>
       <div className="legend-row">
-        <span className="muted">AI usage</span>
+        <span className="muted">AI adoption</span>
         <div className="legend-gradient" />
         <span className="muted">Low</span>
         <span className="muted">High</span>
       </div>
-      <svg className="treemap" viewBox={`0 0 ${viewWidth} ${viewHeight}`} role="img" aria-label="Manager hierarchy treemap">
-        {rects.map((rect) => {
-          const usage = rect.node.usagePct || 0;
-          const canShowName = rect.width > 120 && rect.height > 55;
-          const canShowMeta = rect.width > 150 && rect.height > 76;
-          return (
-            <g key={`${rect.node.nodeId}-${rect.depth}-${rect.x}-${rect.y}`}>
-              <rect
-                x={rect.x}
-                y={rect.y}
-                width={Math.max(0, rect.width - 1)}
-                height={Math.max(0, rect.height - 1)}
-                fill={usageColor(usage, rect.depth)}
-                stroke="rgba(148, 163, 184, 0.3)"
-                strokeWidth="2"
-                rx="6"
-              />
-              {canShowName && (
-                <text x={rect.x + 8} y={rect.y + 18} fontSize="13" fontWeight="700" fill="#0a0e27" fontFamily="Manrope, sans-serif">
-                  {rect.node.label}
-                </text>
-              )}
-              {canShowMeta && (
-                <text x={rect.x + 8} y={rect.y + 34} fontSize="11" fontWeight="600" fill="#141b3a" fontFamily="JetBrains Mono, monospace">
-                  {(usage * 100).toFixed(0)}% AI usage · {rect.node.value || 1} people
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+
+      <div className="treemap-controls">
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setDrillStack((prev) => prev.slice(0, -1))}
+          disabled={!canDrillUp}
+        >
+          Back
+        </button>
+        <span className="muted text-mono">{crumbText}</span>
+      </div>
+
+      <div ref={containerRef} className="treemap" role="img" aria-label="Manager hierarchy treemap" />
     </div>
   );
 }
