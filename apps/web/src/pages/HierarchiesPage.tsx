@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getHierarchyTree, listHierarchies, type Hierarchy, type TreeNode } from "../api";
+import { ManagerTreemap } from "../components/ManagerTreemap";
 import { Tree } from "../components/Tree";
 
 export function HierarchiesPage() {
@@ -46,7 +47,15 @@ export function HierarchiesPage() {
 
         <div className="card hierarchy-tree-panel">
           <h2>{selectedHierarchy ? selectedHierarchy.name : "Hierarchy"}</h2>
-          {tree ? <Tree node={tree} /> : "Loading hierarchy..."}
+          {tree ? (
+            selectedHierarchy?.hierarchyId === "H-MGR" ? (
+              <ManagerTreemap root={tree} />
+            ) : (
+              <Tree node={tree} />
+            )
+          ) : (
+            "Loading hierarchy..."
+          )}
         </div>
       </div>
     </section>

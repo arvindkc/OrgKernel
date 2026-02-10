@@ -24,6 +24,9 @@ export type Agent = {
 export type TreeNode = {
   nodeId: string;
   label: string;
+  value?: number;
+  usagePct?: number;
+  isEmployee?: boolean;
   children: TreeNode[];
 };
 

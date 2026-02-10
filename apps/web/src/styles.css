@@ -163,6 +163,30 @@ body {
 
 .hierarchy-tree-panel {
   min-height: 320px;
+  overflow: hidden;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.6rem;
+}
+
+.legend-gradient {
+  width: 180px;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(to right, rgb(245, 214, 214), rgb(43, 122, 89));
+  border: 1px solid #cfd8e7;
+}
+
+.treemap {
+  width: 100%;
+  height: min(64vh, 620px);
+  border: 1px solid #d8e0ef;
+  border-radius: 10px;
+  background: #f8fbff;
 }
 
 @media (max-width: 700px) {

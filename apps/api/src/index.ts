@@ -21,6 +21,9 @@ import {
 type TreeNode = {
   nodeId: string;
   label: string;
+  value?: number;
+  usagePct?: number;
+  isEmployee?: boolean;
   children: TreeNode[];
 };
 
@@ -33,7 +36,8 @@ type EmployeeHierarchyRow = {
 };
 
 function buildManagerTreeFromEmployees(
-  rows: EmployeeHierarchyRow[]
+  rows: EmployeeHierarchyRow[],
+  usageByEmployeeId: Map<string, number>
 ): TreeNode | null {
   if (rows.length === 0) return null;
 
@@ -53,10 +57,19 @@ function buildManagerTreeFromEmployees(
       a.displayName.localeCompare(b.displayName)
     );
 
+    const childNodes = children.map(toNode);
+    const subtreeHeadcount = 1 + childNodes.reduce((sum, child) => sum + (child.value || 1), 0);
+    const selfUsage = usageByEmployeeId.get(employee.employeeId) || 0;
+    const subtreeUsageTotal =
+      selfUsage + childNodes.reduce((sum, child) => sum + (child.usagePct || 0) * (child.value || 1), 0);
+
     return {
       nodeId: employee.employeeId,
       label: employee.displayName,
-      children: children.map(toNode)
+      value: subtreeHeadcount,
+      usagePct: subtreeUsageTotal / subtreeHeadcount,
+      isEmployee: true,
+      children: childNodes
     };
   };
 
@@ -351,7 +364,20 @@ app.get("/v1/hierarchies/:hierarchyId/tree", async (req, reply) => {
       .where(eq(employeesTable.tenantId, "demo"));
 
     if (params.hierarchyId === "H-MGR") {
-      const root = buildManagerTreeFromEmployees(rows);
+      const usageRows = await db
+        .select({
+          employeeId: employeeAgentAssociationsTable.employeeId,
+          count: sql<number>`count(*)::int`
+        })
+        .from(employeeAgentAssociationsTable)
+        .where(eq(employeeAgentAssociationsTable.tenantId, "demo"))
+        .groupBy(employeeAgentAssociationsTable.employeeId);
+
+      const usageByEmployeeId = new Map(
+        usageRows.map((row) => [row.employeeId, Math.min(row.count / 3, 1)])
+      );
+
+      const root = buildManagerTreeFromEmployees(rows, usageByEmployeeId);
       if (!root) return reply.code(404).send({ message: "Manager hierarchy not found" });
       return { hierarchyId: params.hierarchyId, root };
     }
