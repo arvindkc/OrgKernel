@@ -15,7 +15,7 @@ export function AnalyticsPage() {
   }, []);
 
   return (
-    <section>
+    <section className="section-analytics">
       <h1>Agent Penetration</h1>
       <p className="muted">Identify high and low agent adoption across the org.</p>
       <select className="input" value={by} onChange={(e) => setBy(e.target.value)}>

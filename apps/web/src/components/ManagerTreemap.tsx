@@ -11,12 +11,14 @@ type RectNode = {
 
 function usageColor(usage: number, depth: number) {
   const clamped = Math.max(0, Math.min(1, usage));
-  const low = { r: 245, g: 214, b: 214 };
-  const high = { r: 43, g: 122, b: 89 };
+  // Low usage: coral (#f87171 = rgb(248, 113, 113))
+  // High usage: lime (#84cc16 = rgb(132, 204, 22))
+  const low = { r: 248, g: 113, b: 113 };
+  const high = { r: 132, g: 204, b: 22 };
   const r = Math.round(low.r + (high.r - low.r) * clamped);
   const g = Math.round(low.g + (high.g - low.g) * clamped);
   const b = Math.round(low.b + (high.b - low.b) * clamped);
-  const alpha = Math.max(0.28, 0.92 - depth * 0.08);
+  const alpha = Math.max(0.35, 0.85 - depth * 0.06);
   return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
 }
 
@@ -77,17 +79,17 @@ export function ManagerTreemap({ root }: { root: TreeNode }) {
                 width={Math.max(0, rect.width - 1)}
                 height={Math.max(0, rect.height - 1)}
                 fill={usageColor(usage, rect.depth)}
-                stroke="rgba(15, 23, 42, 0.30)"
-                strokeWidth="1"
-                rx="4"
+                stroke="rgba(148, 163, 184, 0.3)"
+                strokeWidth="2"
+                rx="6"
               />
               {canShowName && (
-                <text x={rect.x + 8} y={rect.y + 18} fontSize="13" fontWeight="600" fill="#111827">
+                <text x={rect.x + 8} y={rect.y + 18} fontSize="13" fontWeight="700" fill="#0a0e27" fontFamily="Manrope, sans-serif">
                   {rect.node.label}
                 </text>
               )}
               {canShowMeta && (
-                <text x={rect.x + 8} y={rect.y + 34} fontSize="11" fill="#1f2937">
+                <text x={rect.x + 8} y={rect.y + 34} fontSize="11" fontWeight="600" fill="#141b3a" fontFamily="JetBrains Mono, monospace">
                   {(usage * 100).toFixed(0)}% AI usage · {rect.node.value || 1} people
                 </text>
               )}

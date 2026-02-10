@@ -26,7 +26,7 @@ export function HierarchiesPage() {
   );
 
   return (
-    <section>
+    <section className="section-hierarchies">
       <h1>Hierarchy Explorer</h1>
       <p className="muted">Select a hierarchy on the left to open its tree on the right.</p>
 

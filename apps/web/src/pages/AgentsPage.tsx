@@ -9,7 +9,7 @@ export function AgentsPage() {
   }, []);
 
   return (
-    <section>
+    <section className="section-agents">
       <h1>Agent Directory</h1>
       <p className="muted">All agents available in the company and their adoption footprint.</p>
       <div className="grid cards">

@@ -16,7 +16,7 @@ export function PersonPage() {
   if (!employee) return <p>Loading profile...</p>;
 
   return (
-    <section>
+    <section className="section-person">
       <h1>{employee.displayName}</h1>
       <p>{employee.jobTitle}</p>
       <p className="muted">{employee.department} · {employee.location}</p>

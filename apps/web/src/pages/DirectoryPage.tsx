@@ -11,7 +11,7 @@ export function DirectoryPage() {
   }, [search]);
 
   return (
-    <section>
+    <section className="section-directory">
       <h1>Employee Directory</h1>
       <p className="muted">Search people, roles, and teams.</p>
       <input
