@@ -44,3 +44,7 @@ Backend:
 - `GET /v1/employees/:employeeId/agents`
 - `GET /v1/analytics/agent-penetration`
 - `GET /v1/analytics/agent-adoption-trend`
+
+## License
+
+This project is licensed under the MIT License. See `LICENSE` for details.
